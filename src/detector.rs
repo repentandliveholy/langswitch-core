@@ -8,8 +8,8 @@ use crate::lexicon::{
     score_en_phonotactics, score_fr_phonotactics, score_ru_phonotactics, score_tr_phonotactics,
 };
 use crate::typo::{
-    builtin_suggestions, edit_distance, edit_kind, is_adjacent_swap, is_code_app,
-    max_cross_layout_edits, EditKind, MAX_NON_SWAP_ALTERNATIVES, MIN_SAME_LAYOUT_LEN,
+    builtin_suggestions, edit_distance, edit_kind, first_difference, is_adjacent_swap,
+    is_code_app, keys_adjacent, max_cross_layout_edits, only_changes_ending, EditKind, MAX_NON_SWAP_ALTERNATIVES, MIN_SAME_LAYOUT_LEN,
     MIN_UNBACKED_EDIT_LEN,
 };
 use crate::entitlements::{Entitlements, Feature};
@@ -883,6 +883,20 @@ impl Engine {
         };
         if active_len < min_len {
             return None;
+        }
+        // Adding or dropping the last letter changes the word's form (`плэйлист` ->
+        // `плэйлиста`): that is the user's choice, not a slip.
+        if only_changes_ending(&active_lower, &fixed) {
+            return None;
+        }
+        // A wrong first letter is only a slip when the two keys are neighbours; otherwise
+        // the word is most likely just one the dictionary doesn't know (`kadar` -> `radar`).
+        if kind == EditKind::Wrong {
+            if let Some((0, typed_c, fixed_c)) = first_difference(&active_lower, &fixed) {
+                if !keys_adjacent(typed_c, fixed_c, current_lang) {
+                    return None;
+                }
+            }
         }
         self.last_lang = Some(current_lang);
         self.store

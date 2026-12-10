@@ -865,6 +865,7 @@ mod tests {
             (1, "чувствует") | (0, "receive") | (0, "relieve") | (0, "found") | (0, "pound") | (0, "nasty")
                 | (0, "long") | (0, "loan") | (0, "ppm") | (1, "дела") | (1, "сила") | (1, "ничто")
                 | (0, "gone") | (0, "golf") | (0, "gold") | (1, "истину") | (1, "истинную") | (1, "закрыт")
+                | (1, "плэйлиста") | (0, "radar") | (0, "world") | (1, "дерево")
         )
     }
 
@@ -884,6 +885,10 @@ mod tests {
             (1, "истинну") => "!истину\nистину\nистинно\nистинную\nистинна\nистинны",
             (1, "зыкрыт") => "!закрыт\nзакрыт",
             (1, "ничо") => "!ничто\nничто",
+            (1, "плэйлист") => "!плэйлиста\nплэйлиста",
+            (0, "kadar") => "!radar\nradar",
+            (0, "eorld") => "!world\nworld",
+            (1, "лерево") => "!дерево\nдерево",
             _ => "",
         };
         if s.is_empty() || s.len() + 1 > len {
@@ -944,6 +949,17 @@ mod tests {
         // ...but never drop a typed letter in short words, or add one to 4-letter slang,
         // and never guess among many equally close words, even with the system's pick.
         for (word, lang) in [("pnpm", Lang::En), ("ничо", Lang::Ru), ("gole", Lang::En), ("истинну", Lang::Ru)] {
+            engine.reset_context();
+            assert_eq!(engine.evaluate(word, None, lang, app).action, ActionType::None, "{word}");
+        }
+        // Never change a word's ending, and a wrong first letter must be a neighbouring key:
+        // `eorld` -> `world` and `лерево` -> `дерево` are slips, `kadar` -> `radar` is not.
+        for (word, lang, fixed) in [("eorld", Lang::En, "world"), ("лерево", Lang::Ru, "дерево")] {
+            engine.reset_context();
+            let d = engine.evaluate(word, None, lang, app);
+            assert_eq!((d.action, d.replacement.as_deref()), (ActionType::FixTypo, Some(fixed)), "{word}: {d:?}");
+        }
+        for (word, lang) in [("плэйлист", Lang::Ru), ("kadar", Lang::En)] {
             engine.reset_context();
             assert_eq!(engine.evaluate(word, None, lang, app).action, ActionType::None, "{word}");
         }

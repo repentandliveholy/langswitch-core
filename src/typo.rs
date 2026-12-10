@@ -93,6 +93,60 @@ pub fn is_adjacent_swap(a: &str, b: &str) -> bool {
     diff.len() == 2 && diff[1] == diff[0] + 1 && a[diff[0]] == b[diff[1]] && a[diff[1]] == b[diff[0]]
 }
 
+/// `true` if the one-edit fix only adds or drops a letter at the very end of the word
+/// (`плэйлист` -> `плэйлиста`, `nastya` -> `nasty`). That changes a word's ending or
+/// inflection rather than fixing a slip of the finger, so it is never guessed.
+pub fn only_changes_ending(typed: &str, fixed: &str) -> bool {
+    let (a, b) = (typed.chars().count(), fixed.chars().count());
+    (a + 1 == b && fixed.starts_with(typed)) || (b + 1 == a && typed.starts_with(fixed))
+}
+
+/// The US-QWERTY key (as a character) that produces `c` in `lang`'s layout.
+fn physical_key(c: char, lang: Lang) -> char {
+    use crate::keymap::{jcuken_char_to_qwerty, turkish_q_char_to_jcuken};
+    match lang {
+        Lang::En | Lang::Fr => c,
+        Lang::Ru => jcuken_char_to_qwerty(c),
+        Lang::Tr => jcuken_char_to_qwerty(turkish_q_char_to_jcuken(c)),
+    }
+}
+
+/// Row / column of a US-QWERTY key, with the usual half-key row stagger.
+fn key_position(k: char) -> Option<(i32, f32)> {
+    const ROWS: [(&str, f32); 4] = [
+        ("`1234567890-=", 0.0),
+        ("qwertyuiop[]\\", 0.5),
+        ("asdfghjkl;'", 0.75),
+        ("zxcvbnm,./", 1.25),
+    ];
+    let k = k.to_lowercase().next().unwrap_or(k);
+    ROWS.iter().enumerate().find_map(|(r, (row, offset))| {
+        row.chars().position(|c| c == k).map(|col| (r as i32, col as f32 + offset))
+    })
+}
+
+/// `true` if `a` and `b` sit on neighbouring keys, so one can be hit instead of the other.
+pub fn keys_adjacent(a: char, b: char, lang: Lang) -> bool {
+    let (Some((ra, ca)), Some((rb, cb))) = (
+        key_position(physical_key(a, lang)),
+        key_position(physical_key(b, lang)),
+    ) else {
+        return false;
+    };
+    (ra - rb).abs() <= 1 && (ca - cb).abs() <= 1.0 && (ra, ca) != (rb, cb)
+}
+
+/// For a one-letter substitution, the typed and the fixed letter at the first position
+/// that differs.
+pub fn first_difference(typed: &str, fixed: &str) -> Option<(usize, char, char)> {
+    typed
+        .chars()
+        .zip(fixed.chars())
+        .enumerate()
+        .find(|(_, (a, b))| a != b)
+        .map(|(i, (a, b))| (i, a, b))
+}
+
 /// Close words from the built-in lexicon, nearest first.
 pub fn builtin_suggestions(word: &str, lang: Lang, max_edits: usize) -> Vec<String> {
     let len = word.chars().count();
